@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scrawlery — flow-field line art from any image</title>
+<link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
+<script src="https://snicker02.github.io/snicker-kit.js"></script>
+
 <style>
   :root{--panel:#1a1b1e;--panel2:#232529;--line:#33363c;--text:#d7d9dd;--dim:#878b93;--accent:#e8c14a;--accent2:#7fb2ff;--field:#111317;}
   *{box-sizing:border-box}
@@ -88,41 +91,15 @@
     .patgrid .chk{margin:7px 0}
     select{min-height:38px}
   }
-  /* phones (portrait): artwork on top, controls scroll underneath */
-  @media (max-width:760px){
-    html,body{height:100%;height:100dvh}
-    body{flex-direction:column;height:100vh;height:100dvh}
-    #stage{order:0;flex:0 0 52%;min-height:0}
-    #panel{order:1;width:100%;flex:1 1 0;min-height:0;border-right:0;border-top:1px solid var(--line)}
-    #panel header{padding:8px 14px;display:flex;align-items:baseline;gap:10px}
-    #panel header p{margin:0}
-    #ctrls{padding:4px 14px calc(22px + env(safe-area-inset-bottom))}
-    #bar{height:auto;flex:0 0 auto;min-height:48px;padding:4px 8px;gap:6px}
-    #bar .status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
-    #bar button{white-space:nowrap;padding:8px 10px;flex:none}
-    #view{padding:10px}
-    #overlay .prog{width:min(220px,70vw)}
-  }
-  /* phones (landscape): narrower panel so the artwork keeps most of the screen */
-  @media (max-height:500px) and (orientation:landscape){
-    #panel{width:270px;flex-basis:270px}
-    #panel header{padding:8px 14px}
-    #panel header p{display:none}
-    #view{padding:8px}
-  }
-
-  /* tab bar (phones only; body.tabbed is set from the same media query in JS) */
-  #tabbar{display:none}
-  body.tabbed #panel header{display:none}
-  body.tabbed #tabbar{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex:0 0 auto;scrollbar-width:none}
-  body.tabbed #tabbar::-webkit-scrollbar{display:none}
-  #tabbar .tab{flex:none;white-space:nowrap;border-radius:999px;padding:0 14px;min-height:36px;font-size:11.5px;color:var(--dim)}
-  #tabbar .tab.sel{background:var(--accent);border-color:var(--accent);color:#1a1400;font-weight:600}
-  body.tabbed #ctrls > .grp{display:none;margin-top:10px}
-  body.tabbed #ctrls > .grp.tabon{display:block}
-  body.tabbed #ctrls > .grp > .lbl{display:none}
-  body.tabbed #ctrls > .grp.tabon + .grp.tabon > .lbl{display:block;margin-top:14px}
   #applyBtn:disabled{opacity:.45;cursor:default}
+  /* snicker-kit: the artwork area is the kit's view; control groups become palettes */
+  .sk-view > #stage{position:absolute;inset:0}
+  .sk-legacy.grp{margin:0}
+  .sk-legacy .row{margin:0}
+  .sk-legacy .btnrow{margin-top:0;gap:4px}
+  .sk-legacy .hint{margin:2px 0}
+  .sk-legacy .chk{margin:0}
+  .sk-legacy select{margin-top:0}
 </style>
   <meta name="application-name" content="Scrawlery">
 <script src="snicker-ui.js?v=1.0.1"></script>
@@ -686,6 +663,18 @@ window.addEventListener('pointerup',endPaint);window.addEventListener('pointerca
 $('reroll').onclick=$('reroll2').onclick=()=>{P.seed=(P.seed%999)+1;$('seed').value=P.seed;$('v_seed').textContent=P.seed;restyle();};
 $('regen').onclick=$('regen2').onclick=()=>{pend.seg=pend.style=false;updatePending();segment();};
 $('save').onclick=exportPNG;
+// the kit's Export panel: render at the next whole scale up, then resample to the size picked
+function exportImage(o){if(!seg)return false;const S=Math.max(1,Math.min(4,Math.ceil(Math.max(o.w/seg.w,o.h/seg.h)-1e-6)));
+  showOverlay('Rendering '+o.w+' × '+o.h+'…',0.5);
+  const c=document.createElement('canvas');c.width=seg.w*S;c.height=seg.h*S;
+  setTimeout(async()=>{await renderAll(c.getContext('2d'),S,false);
+    let out=c;
+    if(c.width!==o.w||c.height!==o.h){let cur=c,cw=c.width,ch=c.height;
+      while(cw/2>=o.w&&ch/2>=o.h){const t=document.createElement('canvas');t.width=Math.round(cw/2);t.height=Math.round(ch/2);const g=t.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cur,0,0,t.width,t.height);cur=t;cw=t.width;ch=t.height;}
+      out=document.createElement('canvas');out.width=o.w;out.height=o.h;const g=out.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cur,0,0,o.w,o.h);}
+    out.toBlob(b=>{const a=document.createElement('a');a.download='scrawlery.'+o.ext;a.href=URL.createObjectURL(b);a.click();setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(_){}},2000);hideOverlay();},o.mime,o.quality);},30);
+  return true;}
+window.scrawlery={exportImage,size:()=>seg?[seg.w,seg.h]:null};
 $('loadBtn').onclick=()=>$('file').click();
 $('sampleBtn').onclick=()=>{srcImage=makeSample();if(srcImage.complete)segment();else srcImage.onload=()=>segment();};
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadFile(f);});
@@ -736,31 +725,55 @@ window.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.repeat||e.ctrlKey||e
   if(pend.seg||pend.style){e.preventDefault();applyPending();}});
 updatePending();
 
-// -------- phone layout: sections become tabs under the artwork --------
+
+
+})();
+
+</script>
+<script>
+/* Scrawlery on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Each control group
+   becomes a kit section (a floating palette on desktop, a tab on phones); the kit turns its sliders, toggles,
+   selects and colors into compact fields that drive the original inputs, so the script above keeps working.
+   MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
 (function(){
-  const mq=matchMedia('(max-width:760px), (max-height:500px) and (orientation:landscape)');
-  const groups=[...document.querySelectorAll('#ctrls > .grp')];
-  const label=g=>g.dataset.tab||(g.querySelector('.lbl')?.textContent||'').split('—')[0].trim();
-  // One tab can cover several small groups (Line quality + Structure lines → "Lines").
-  const tabs=[];
-  for(const g of groups){const name=label(g);
-    if(name==='Line quality'||name==='Structure lines'){let t=tabs.find(x=>x.name==='Lines');if(!t){t={name:'Lines',els:[]};tabs.push(t);}t.els.push(g);}
-    else tabs.push({name,els:[g]});}
-  const bar=document.createElement('nav');bar.id='tabbar';bar.setAttribute('role','tablist');
-  const ctrls=$('ctrls');ctrls.parentNode.insertBefore(bar,ctrls);
-  tabs.forEach((t,i)=>{const b=document.createElement('button');b.type='button';b.className='tab';b.textContent=t.name;b.setAttribute('role','tab');
-    b.addEventListener('click',()=>select(i));bar.appendChild(b);t.btn=b;});
-  let cur=0;try{const v=+localStorage.getItem('scrawlery.tab');if(v>=0&&v<tabs.length)cur=v;}catch(_){}
-  function select(i,scroll=true){cur=i;tabs.forEach((t,j)=>{const on=j===i;t.btn.classList.toggle('sel',on);t.btn.setAttribute('aria-selected',on);t.els.forEach(g=>g.classList.toggle('tabon',on));});
-    ctrls.scrollTop=0;if(scroll)tabs[i].btn.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
-    try{localStorage.setItem('scrawlery.tab',i);}catch(_){}}
-  const apply=()=>document.body.classList.toggle('tabbed',mq.matches);
-  if(mq.addEventListener)mq.addEventListener('change',apply);else mq.addListener(apply);
-  select(cur,false);apply();
+  var $=function(id){return document.getElementById(id);};
+  if(!window.SnickerKit){document.body.insertAdjacentHTML('afterbegin','<p style="padding:30px;font:15px system-ui;color:#ddd;background:#111;margin:0">The shared controls (snicker-kit.js) did not load from snicker02.github.io.</p>');return;}
+  // the kit's Export menu replaces the export-scale slider and Save PNG button
+  var park=document.createElement('div');park.hidden=true;document.body.appendChild(park);
+  var exr=$('ex').closest('.row');if(exr)park.appendChild(exr);
+  var sv=$('save');(sv.closest('.btnrow')&&sv.closest('.btnrow').children.length===1?sv.closest('.btnrow'):sv).parentNode&&park.appendChild(sv.closest('.btnrow')&&sv.closest('.btnrow').children.length===1?sv.closest('.btnrow'):sv);
+  var ICONS={'Image':'open','Cells':'shape','Tone':'light','Color':'color','Line quality':'curve','Structure lines':'warp','Scrawls in play':'brush','Your scrawl':'brush','Manual edit':'crop','Output':'render'};
+  var sections=[].map.call(document.querySelectorAll('#ctrls > .grp'),function(g,i){
+    var l=g.querySelector(':scope > .lbl');var t=g.dataset.tab||(l?l.textContent.split('—')[0].trim():'Section');
+    if(l)l.style.display='none';
+    return {id:g.id||('g'+i),title:t,icon:ICONS[t]||'dot',el:g};
+  });
+  var X=window.scrawlery;
+  var kit=SnickerKit.create({
+    app:'Scrawlery',version:'2.0.0',
+    viewer:$('stage'),
+    sections:sections,
+    presets:false,
+    actions:{
+      open:function(){$('loadBtn').click();},
+      random:function(){$('randSeed').click();},
+      shelf:window.SnickerShelf?function(){$('shelfBtn').click();}:null
+    },
+    export:{
+      formats:['png','jpg','webp'],maxSize:8192,
+      source:function(){return X.size();},
+      run:function(o){if(!X.exportImage(o))kit.toast('Load an image or hit Sample first');}
+    },
+    keys:[['Enter','Apply pending changes']],
+    about:'Turns any image into flow-field line art: the picture is cut into ribbon-like cells and each cell is filled with a hand-drawn scrawl that matches its tone. Load an image (or Sample), then change any setting; with Confirm changes on, press Apply or Enter.'
+  });
+  // Apply / Regenerate / Re-roll go in the kit's top bar; the status line stays above the drawing
+  kit.addTop($('applyBtn')).classList.add('primary');
+  kit.addTop($('regen2'));kit.addTop($('reroll2'));
+  $('shelfBtn').style.display='none';
+  $('panel').style.display='none';
+  window.__kit=kit;
 })();
-
-})();
-
 </script>
 </body>
 </html>
